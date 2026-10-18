@@ -7,7 +7,7 @@ improvise around it.
 ## 0. Preconditions
 
 ```sh
-dsh --version      # this release is verified against 0.2.0-rc.2; 0.1.7-rc.2 and 0.2.1-alpha are also in range
+dsh --version      # this release is verified against 0.2.1-rc.2; 0.2.1-rc.1, 0.2.1-alpha.5 and 0.2.0-rc.2 are also in range
 node --version     # ^22.19.0 || >=24.0.0
 ```
 
@@ -34,6 +34,20 @@ grep dsh-oauth-copilot <DSH_HOME>/profiles/<profile>/package.json
 ```
 
 If it is in `dependencies` but not in `bundles`, the install half-failed — remove and add it again.
+
+Confirm the **version**, not just the presence. pnpm will not resolve a release that is less than
+**24 hours** old (its default `minimumReleaseAge` supply-chain gate), so a bare `add` silently
+installs an older release than the one on the registry:
+
+```sh
+npm view dsh-oauth-copilot version
+node -p "require('<DSH_HOME>/profiles/<profile>/node_modules/dsh-oauth-copilot/package.json').version"
+```
+
+Name the version to install the newest release (or to pin one):
+`dsh plugin --profile <profile> add dsh-oauth-copilot@<version>`. A version added to the profile's
+`minimumReleaseAgeExclude` is exempt as well. `pnpm up` — with or without `--latest` — reports
+"Already up to date" and changes nothing.
 
 ## 2. Make sure the authorization service is mounted
 

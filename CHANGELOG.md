@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.2 — 2026-10-18
+
+dsh **0.2.1-rc.1 / 0.2.1-rc.2** compatibility. **No source change** — every seam this plugin calls is
+unchanged; the work is two dependency corrections and a packaging guard.
+
+- **The pi-ai dependency cap was obsolete.** `dsh-llm-pi-ai` moved from pi-ai `^0.87.1`
+  (dsh 0.2.0-rc.2) to **`^1.1.0`** (dsh 0.2.1-rc.2). The old `>=0.85.1 <0.88.0` cap pinned this
+  plugin to a *second*, older pi-ai, and pi-ai 1.x widened `Provider<Api>` with
+  `'mistral-conversations'` — so `githubCopilotProvider()` no longer satisfied the
+  `ResolvedPiAiProviderProfile.piProvider` type and `npm run typecheck` failed at
+  `src/adapter.ts:79` (TS2375). The range is now **`>=0.85.1 <2.0.0`**: 0.1.x and 0.2.0 hosts keep
+  working, and a 0.2.1 host dedupes to a **single** pi-ai instance instead of running the provider
+  object built by one copy through the adapter code of another.
+- **Peer ranges now admit 0.2.1 under plain semver too.** Each gated peer ended in `<0.3.0-0` alone.
+  The host gate evaluates ranges with `includePrerelease: true` and accepted every published dsh —
+  but a plain `semver.satisfies` (what npm and pnpm use for peer validation) *rejects every
+  prerelease host*, because a comparator's tuple must equal the version's. Every published dsh is a
+  prerelease, so the plugin simultaneously declared itself compatible with all of them (gate) and
+  none of them (plain). Each of the six peers gained **`|| >=0.2.1-0 <0.3.0-0`**, the same clause
+  `dsh-mcp-switch` adopted in 0.7.1. `npm run verify:gate` still refuses the whole 0.3.0 line.
+- **`prepublishOnly: npm run build`.** `lib/` is gitignored (it is a build artifact) yet shipped in
+  the tarball, so publishing without a local build would have shipped a stale or missing `lib/`.
+  The hook fails the publish when the build fails.
+- `verify:gate`'s default host list gained **`0.2.1-rc.1`** and **`0.2.1-rc.2`**; the previous
+  `0.2.1-alpha` entry is now the exact `0.2.1-alpha.5`.
+- **Dev dependencies moved to the 0.2.1-rc.2 line** (cordis `^4.0.5`) so typecheck, build and the
+  test suite exercise the 0.2.1 declarations. A stale pre-0.2.1 tree makes `npm i -D` fail with
+  `ERESOLVE` against the exact-version peer closure — remove `node_modules` and `package-lock.json`
+  for a fresh resolve.
+- `AGENTS.md`: the install check now confirms the **version**, not just the presence — pnpm will
+  not resolve a release younger than 24 hours (its default `minimumReleaseAge` gate), so a bare
+  `add` silently installs an older release, while `pnpm up` (with or without `--latest`) reports
+  "Already up to date" and changes nothing. Name the version to get the newest one.
+
 ## 0.3.1 — 2026-10-07
 
 Version-adapter tightening plus public-facing docs. **No source change** — every seam this plugin

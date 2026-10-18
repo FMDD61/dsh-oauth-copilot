@@ -10,9 +10,10 @@ Sign in to GitHub via the device-code flow, store the Copilot grant through the 
 records, and register a **github-copilot** LLM route backed by pi-ai's Copilot model catalog — all on
 official dsh seams, with no third-party OAuth base required.
 
-> **Status: 0.3.1** — built and verified against dsh 0.2.0-rc.2 / pi-ai 0.87.1 (typecheck/build/tests
+> **Status: 0.3.2** — built and verified against dsh **0.2.1-rc.2** / pi-ai **1.3.0** (typecheck/build/tests
 > green, including a compose-level catalog-resolution regression for the `modelErrors` contract).
-> Peer ranges `>=0.1.5-rc.1 <0.3.0-0` cover the 0.1.x and 0.2.x host lines — **`0.2.1-alpha`
+> Peer ranges `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0` cover the 0.1.x and 0.2.x host
+> lines — **`0.2.1-rc.1` / `0.2.1-rc.2`
 > included** — and refuse the whole `0.3.0` prerelease line. `npm run verify:gate` recomputes that
 > gate and also asserts the `0.3.0` line stays refused.
 
@@ -92,7 +93,8 @@ are **off by default** and only register when the `authorization` service is mou
   domains explicitly. This is a security decision: a forged `enterpriseUrl` would redirect pi-ai's
   automatic token refresh to an attacker server.
 - **Peer ranges span the 0.1.x and 0.2.x host lines.** The six `@deepseek-ai/dsh-*` peers are
-  `>=0.1.5-rc.1 <0.3.0` and the pi-ai dependency is `>=0.85.1 <0.88.0`. The host's compatibility
+  `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0` and the pi-ai dependency is `>=0.85.1 <2.0.0`
+  (pi-ai went 0.x → 1.x in dsh 0.2.1). The host's compatibility
   gate (`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`) rejects a bundle
   whose `@deepseek-ai/dsh-*` peers fall outside the running dsh version, and a rejected bundle is
   skipped whole — which removes the github-copilot entry from the picker. `npm run verify:gate`
@@ -162,6 +164,14 @@ bound: `0.3.0-rc.1` is *less than* `0.3.0`, so a range ending in `<0.3.0` happil
 0.3.0 prerelease line — a dsh that has never been tested against. The ranges here therefore end in
 **`<0.3.0-0`**, the bound that actually excludes it, and `npm run verify:gate` asserts both
 directions (the supported lines pass, the 0.3.0 line is refused).
+
+**The bottom of a range has the mirror-image trap.** `includePrerelease: true` admits a prerelease
+host anywhere inside the range — but a plain `semver.satisfies` (no flag), which is what npm and
+pnpm apply to peer ranges, admits a prerelease version only when some comparator shares its
+`major.minor.patch` tuple. Every dsh release published so far is a prerelease, so
+`>=0.1.5-rc.1 <0.3.0-0` on its own reads as *compatible with nothing* to npm while the dsh gate
+reads it as *compatible with everything from 0.1.5-rc.1 up*. Each gated peer therefore also carries
+**`|| >=0.2.1-0 <0.3.0-0`**, so both readers agree on the 0.2.1 line.
 
 The model route always activates; login tools need the `authorization` service mounted and the
 opt-in flag. The shipped dsh-base profile does not mount that service by default — the profile
