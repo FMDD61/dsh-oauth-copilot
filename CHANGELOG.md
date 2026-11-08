@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.3 — 2026-11-08
+
+dsh **0.2.2-alpha.2 / alpha.3 / 0.2.2-rc.1** compatibility. One source change (a newly required
+resolved-profile field pair) plus the peer-range and devDependency follow-up the 0.2.2 line needs.
+
+- **`maxRequestImages` / `imageOffloadCountQuantum` are now required in the resolved profile.**
+  dsh 0.2.2 added a retained-image budget: `PiAiAdapter` reads both members before dispatch, and a
+  request carrying more retained images than `maxRequestImages` fails with `IMAGE_OFFLOAD_REQUIRED`
+  naming how many of the oldest occurrences to offload. The host applies its defaults inside
+  `resolvePiAiProviderProfile`, which this plugin never goes through — it builds the profile itself —
+  so `npm run typecheck` failed at `src/adapter.ts:69` (TS2739, missing `maxRequestImages`,
+  `imageOffloadCountQuantum`). Both are now set to the host's own defaults (**50** and **10**).
+  Additive: 0.1.x / 0.2.0 / 0.2.1 hosts ignore the extra fields.
+- **Peer ranges now admit the 0.2.2 line under plain semver too.** The `|| >=0.2.1-0 <0.3.0-0`
+  clause added in 0.3.2 covers the host *gate* for 0.2.2 (it evaluates with `includePrerelease:
+  true`), but a plain `semver.satisfies` matches a prerelease only when some comparator shares its
+  tuple — no comparator here has the `0.2.2` tuple, so npm/pnpm read every 0.2.2 prerelease as out
+  of range. Each of the six peers gained **`|| >=0.2.2-0 <0.3.0-0`**. The whole 0.3.0 line is still
+  refused.
+- **devDependencies track the host line**: `@deepseek-ai/dsh-*` `0.2.1-rc.2` → `0.2.2-rc.1`,
+  `@deepseek-ai/cordis` `^4.0.5` → `^4.1.0` (what 0.2.2 ships). `@earendil-works/pi-ai`
+  `>=0.85.1 <2.0.0` already admits the 1.5.0 that 0.2.2-rc.1 installs — no change needed.
+- **Verified on dsh 0.2.2-rc.1**: 14 unit tests pass, `verify:gate` passes all twelve supported
+  hosts and refuses the 0.3.0 line, and a live adapter probe (`createGitHubCopilotAdapter` +
+  `listModels` + `resolveModel` over the whole catalog) returns the full catalog with 0 failures.
+  Also loaded and rendered in the real 0.2.2-rc.1 web profile alongside notifier 0.2.11 and
+  session-id 0.4.16 (`dsh --profile web --dump-config` exit 0, clean stderr; all 76 client plugin
+  modules served 200).
+- `verify:gate`'s default host list gained the full 0.2.2 line: `0.2.1-rc.3/rc.4/rc.5`,
+  `0.2.2-alpha.2`, `0.2.2-alpha.3`, `0.2.2-rc.1`, `0.2.2`.
 ## 0.3.2 — 2026-10-18
 
 dsh **0.2.1-rc.1 / 0.2.1-rc.2** compatibility. **No source change** — every seam this plugin calls is

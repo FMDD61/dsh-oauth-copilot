@@ -59,7 +59,10 @@ function blockedPeers(manifest, runtimeVersion) {
 
 const gated = Object.keys(manifest.peerDependencies ?? {}).filter(isGated)
 const hosts = process.argv.slice(2)
-if (hosts.length === 0) hosts.push('0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2')
+if (hosts.length === 0) hosts.push(
+  '0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5',
+  '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2',
+)
 
 console.log(`${manifest.name}@${manifest.version} — ${gated.length} gated peers`)
 let failed = 0

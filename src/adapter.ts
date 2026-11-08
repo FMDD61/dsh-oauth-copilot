@@ -66,11 +66,21 @@ export function createGitHubCopilotAdapter(ctx: Context, streamIdleTimeoutMs: nu
   // (`PiAiAdapter.modelOf` reads it before dispatch). Without it the whole
   // github-copilot catalog fails with "Cannot read properties of undefined
   // (reading 'get')". The field is additive, so older 0.1.x hosts ignore it.
+  // dsh 0.2.2 made the retained-image budget a required member of the resolved
+  // profile as well: the adapter reads `maxRequestImages` and
+  // `imageOffloadCountQuantum` before dispatch, and a request carrying more
+  // retained images than the bound fails with IMAGE_OFFLOAD_REQUIRED naming how
+  // many of the oldest occurrences to offload. A profile this plugin builds
+  // itself never passes through `resolvePiAiProviderProfile`, so the host's
+  // defaults are not applied for it. The values below mirror those defaults;
+  // the fields are additive, so hosts before 0.2.2 ignore them.
   const profile: ResolvedPiAiProviderProfile = {
     provider: GITHUB_COPILOT_PROVIDER_ID,
     displayName: 'GitHub Copilot',
     streamIdleTimeoutMs,
     maxRequestImageBytes: 20_971_520,
+    maxRequestImages: 50,
+    imageOffloadCountQuantum: 10,
     requestImagePixelBudget: 4_194_304,
     requestImageMaxBytes: 1_048_576,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-oauth-copilot retryPolicy'),
