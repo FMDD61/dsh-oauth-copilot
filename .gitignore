@@ -3,3 +3,8 @@ lib/
 dist/
 *.tgz
 refs/
+
+# Local-only testing notes (not published, not committed)
+docs/testing.md
+docs/testing-followups.md
+docs/testing-followups.patch
