@@ -7,8 +7,8 @@ improvise around it.
 ## 0. Preconditions
 
 ```sh
-dsh --version      # this release is verified against 0.2.1-rc.2; 0.2.1-rc.1, 0.2.1-alpha.5 and 0.2.0-rc.2 are also in range
-node --version     # ^22.19.0 || >=24.0.0
+dsh --version      # this release is verified against 0.3.0-rc.3 / 0.3.0-rc.4; 0.3.0-rc.1 through 0.3.x and the 0.2.x line are also in range
+node --version     # ^22.19.0 || >=24.0.0 (dsh 0.3.0 itself requires Node ^24.22.3 || >=26.13.1)
 ```
 
 Find the target profile: `<DSH_HOME>/profiles/<name>/` (usually `~/.dsh/profiles/`). Ask the user
@@ -93,9 +93,9 @@ Then, in the model picker of a **new** session, the `github-copilot` provider sh
 ```deepseek-ai/dsh``` or prefixed `deepseek-ai/dsh-``` with
 `semver.satisfies(host, range, { includePrerelease: true })`; if any is out of range the host skips
 the bundle and the `github-copilot` entry simply **vanishes from the picker** — there is no error
-dialog. Pay attention to the **upper** bound: `0.3.0-rc.1` is *less than* `0.3.0`, so a range
-ending in `<0.3.0` admits the whole 0.3.0 prerelease line. The ranges here end in `<0.3.0-0`,
-which is the bound that actually excludes it.
+dialog. Pay attention to the **upper** bound: `0.4.0-rc.1` is *less than* `0.4.0`, so a range
+ending in `<0.4.0` admits the whole 0.4.0 prerelease line. The 0.3.0 window here ends in
+`<0.4.0-0`, which is the bound that actually excludes it (the older windows end in `<0.3.0-0`).
 
 **"model not supported" (HTTP 400) is not a plugin failure.** The picker lists the advisory pi-ai
 catalog; not every model is enabled for the signed-in account. Run

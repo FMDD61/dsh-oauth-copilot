@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.4.0 — 2026-12-17
+
+dsh **0.3.0-rc.3 / 0.3.0-rc.4** compatibility (the 0.3.0 host line, alpha.1 → rc.4). One source change
+(the reshaped image budget in the resolved profile) plus the peer-range, devDependency and docs
+follow-up the 0.3.0 line needs.
+
+- **The resolved-profile image budget was reshaped.** dsh 0.3.0 no longer has the config-level
+  `requestImageMaxBytes` on `ResolvedPiAiProviderProfile` — the resolver maps it to
+  `maxImageBytes` — and adds a required `requestImageBudgetCount` (default **20**) that divides the
+  request-level `maxRequestImageBytes` into per-image shares. This plugin builds its resolved
+  profile itself, so the host defaults are not applied for it: `npm run typecheck` failed at
+  `src/adapter.ts` (TS2561: `requestImageMaxBytes` is not a member of
+  `ResolvedPiAiProviderProfile`). The profile now sets `maxImageBytes: 1_048_576` and
+  `requestImageBudgetCount: 20` (the host's own defaults; 1 MiB per image was already this
+  plugin's explicit per-image cap) and drops `requestImageMaxBytes`. Additive: 0.2.x and older
+  hosts ignore the extra members, and 0.3.0's resolver validation only runs for profiles the host
+  resolves itself.
+- **Peer ranges now admit the 0.3.0 line.** Every one of the six gated peers gained
+  **`|| >=0.3.0-rc.1 <0.4.0-0`**. That clause shares the 0.3.0 tuple, so plain `semver.satisfies`
+  (npm/pnpm peer validation) admits 0.3.0-rc.1 through 0.3.0 and later 0.3.x, and the host gate
+  (`includePrerelease: true`) does the same. The unadapted 0.3.0 alpha line (below rc.1) and the
+  whole 0.4.0 line are refused; the older lines keep their `<0.3.0-0` bound.
+- **devDependencies track the host line**: `@deepseek-ai/dsh-*` `0.2.2-rc.1` → `0.3.0-rc.3`,
+  `@deepseek-ai/cordis` `^4.1.0` → `~4.2.1` (what 0.3.0 ships). `@earendil-works/pi-ai`
+  `>=0.85.1 <2.0.0` already admits the 1.9.0 that 0.3.0-rc.3 installs — no change needed.
+- **`verify:gate`** default host list gained `0.3.0-rc.1`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0`;
+  the refused list is now `0.3.0-alpha.1`, `0.4.0-0`, `0.4.0-rc.1`, `0.4.0`, so both the
+  lower and the upper bound are asserted.
+
+**Verification for this release** — dsh **0.3.0-rc.3** dependency tree, **Node 24.22.3**
+(`@deepseek-ai/dsh-llm-pi-ai` 0.3.0-rc.3, pi-ai 1.9.0, cordis 4.2.1):
+
+- `npm run typecheck` and `npm run build` pass; the 14 unit/composition/grant-validation tests pass;
+  `npm run verify:gate` passes all supported hosts and refuses `0.3.0-alpha.1`, `0.4.0-0`,
+  `0.4.0-rc.1`, `0.4.0`.
+- `scripts/smoke.mjs` mounts the built plugin on the 0.3.0 seams in a temp DSH_HOME: the
+  `github-copilot` route registers, the three opt-in login tools register with `enableModelTools`,
+  **28** Copilot catalog models resolve, and the grant record round-trips. `scripts/smoke-noauth.mjs`
+  confirms the tree boots without the `authorization` service (no tools, route still present).
+- **0.3.0-rc.4** (GitHub release 2026-12-17; npm publish not yet visible at the time of writing)
+  changes only the Bash tool's `description` being optional — no plugin-facing seam — so rc.3 is the
+  exercised artifact for the rc.4 line.
+
 ## 0.3.3 — 2026-11-08
 
 dsh **0.2.2-alpha.2 / alpha.3 / 0.2.2-rc.1** compatibility. One source change (a newly required

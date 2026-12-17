@@ -62,6 +62,7 @@ const hosts = process.argv.slice(2)
 if (hosts.length === 0) hosts.push(
   '0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5',
   '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2',
+  '0.3.0-rc.1', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0',
 )
 
 console.log(`${manifest.name}@${manifest.version} — ${gated.length} gated peers`)
@@ -82,12 +83,13 @@ for (const host of hosts) {
 }
 
 /**
- * Host lines the package must **refuse**. An upper bound written as `<0.3.0` looks right and
- * is not: the gate evaluates ranges with `includePrerelease: true`, so `0.3.0-rc.1` is *less
- * than* `0.3.0` and slips through. `<0.3.0-0` is the bound that actually excludes the whole
- * 0.3.0 prerelease line. This check exists so that bound cannot silently regress.
+ * Host lines the package must **refuse**. An upper bound written as `<0.4.0` looks right and
+ * is not: the gate evaluates ranges with `includePrerelease: true`, so `0.4.0-rc.1` is *less
+ * than* `0.4.0` and slips through. `<0.4.0-0` is the bound that actually excludes the whole
+ * 0.4.0 prerelease line. The lower bound `>=0.3.0-rc.1` likewise excludes the 0.3.0 alpha line
+ * (never adapted). This check exists so neither bound can silently regress.
  */
-const REFUSED = ['0.3.0-0', '0.3.0-rc.1', '0.3.0']
+const REFUSED = ['0.3.0-alpha.1', '0.4.0-0', '0.4.0-rc.1', '0.4.0']
 
 let wronglyAccepted = 0
 for (const host of REFUSED) {

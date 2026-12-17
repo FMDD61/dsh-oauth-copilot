@@ -74,6 +74,13 @@ export function createGitHubCopilotAdapter(ctx: Context, streamIdleTimeoutMs: nu
   // itself never passes through `resolvePiAiProviderProfile`, so the host's
   // defaults are not applied for it. The values below mirror those defaults;
   // the fields are additive, so hosts before 0.2.2 ignore them.
+  //
+  // dsh 0.3.0 reshaped the image budget: the resolved profile no longer carries
+  // `requestImageMaxBytes` (the config-level per-image cap) — it is resolved to
+  // `maxImageBytes` — and a new required `requestImageBudgetCount` divides the
+  // request-level `maxRequestImageBytes` into per-image shares (default 20).
+  // Both are set to the host's own defaults (1 MiB per image, 20 shares);
+  // older hosts ignore the extra members.
   const profile: ResolvedPiAiProviderProfile = {
     provider: GITHUB_COPILOT_PROVIDER_ID,
     displayName: 'GitHub Copilot',
@@ -81,8 +88,9 @@ export function createGitHubCopilotAdapter(ctx: Context, streamIdleTimeoutMs: nu
     maxRequestImageBytes: 20_971_520,
     maxRequestImages: 50,
     imageOffloadCountQuantum: 10,
+    requestImageBudgetCount: 20,
     requestImagePixelBudget: 4_194_304,
-    requestImageMaxBytes: 1_048_576,
+    maxImageBytes: 1_048_576,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-oauth-copilot retryPolicy'),
     configuredMaxTokens: new Map(),
     modelErrors: new Map(),

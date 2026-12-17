@@ -8,7 +8,7 @@ English | **[中文文档](README_zh.md)**
 
 通过设备码流程登录 GitHub，把 Copilot 授权存入 harness 凭据记录，并注册基于 pi-ai Copilot 模型目录的 **github-copilot** LLM 路由——全部走官方 seam（`ctx.credentials` / `ctx.authorization` / `ctx.llm`），不依赖第三方 OAuth 基座。
 
-> **状态：0.3.2** —— 已针对 dsh **0.2.1-rc.2** / pi-ai **1.3.0** 构建并验证（typecheck/build/tests 全绿，含一条复现 `modelErrors` 契约崩溃的组合级目录解析回归测试）。peer 范围 `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0` 覆盖 0.1.x 与 0.2.x 两条宿主线 —— **含 `0.2.1-rc.1` / `0.2.1-rc.2`** —— 并拒绝整个 `0.3.0` 预发布线。`npm run verify:gate` 可复算该门禁，并额外断言 `0.3.0` 那条线始终被拒。
+> **状态：0.4.0** —— 已针对 dsh **0.3.0-rc.3 / 0.3.0-rc.4** / pi-ai **1.9.0** 构建并验证（typecheck/build/tests 全绿，含单元、组合、凭据校验测试以及 0.3.0 上的真实 seam 冒烟）。peer 范围 `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0` 覆盖 0.1.x、0.2.x 与 0.3.x 三条宿主线 —— **含 `0.3.0-rc.1` 至 `0.3.0`** —— 并拒绝未适配的 `0.3.0` alpha 线与整个 `0.4.0` 预发布线。`npm run verify:gate` 可复算该门禁，并双向断言。
 
 ## 为什么不基于社区 dsh-oauth
 
@@ -51,7 +51,7 @@ dsh-copilot-auth logout         # 移除本地 grant
 
 ## 模型选择器说明
 
-选择器列出 pi-ai 的 advisory 目录（pi-ai 0.87.1 下 32 个 Copilot 模型），**并非每个模型在账号下都可用**：选择不可用模型会得到 HTTP 400 "model not supported"。`dsh-copilot-auth refresh` 会把账号可用清单（`policy=enabled`）写入 grant，此后选择器只显示可用项；刷新失败/为空时仍是全量 advisory 列表——重试 `refresh`，或按 `status` 输出里的模型选择。
+选择器列出 pi-ai 的 advisory 目录（0.3.0-rc.3 冒烟下 pi-ai 1.9.0 有 28 个 Copilot 模型），**并非每个模型在账号下都可用**：选择不可用模型会得到 HTTP 400 "model not supported"。`dsh-copilot-auth refresh` 会把账号可用清单（`policy=enabled`）写入 grant，此后选择器只显示可用项；刷新失败/为空时仍是全量 advisory 列表——重试 `refresh`，或按 `status` 输出里的模型选择。
 
 ## 可选：模型端工具（默认关闭）
 
@@ -68,7 +68,7 @@ dsh-copilot-auth logout         # 移除本地 grant
 ## 已知限制
 
 - **GitHub Enterprise 不支持。** 凭据白名单仅接受官方端点（`proxy.individual.githubcopilot.com`），模型登录工具与 CLI 均显式拒绝企业域。这是安全决策：伪造的 `enterpriseUrl` 会把 pi-ai 的自动 token 刷新指向攻击者服务器。
-- **peer 范围横跨 0.1.x 与 0.2.x 两条宿主线。** 6 个 `@deepseek-ai/dsh-*` peer 为 `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0`，pi-ai 依赖为 `>=0.85.1 <2.0.0`（pi-ai 在 dsh 0.2.1 里从 0.x 升到了 1.x）。宿主兼容门禁（`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`）对**整包**判定：任一 `@deepseek-ai/dsh-*` peer 不在运行版本范围内，该 bundle 会被整体跳过，模型选择器里的 github-copilot 入口随之消失。`npm run verify:gate` 按已知宿主版本复算该门禁。`modelErrors` 成员是附加字段，不读取它的宿主会直接忽略。
+- **peer 范围横跨 0.1.x、0.2.x 与 0.3.x 三条宿主线。** 6 个 `@deepseek-ai/dsh-*` peer 为 `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`，pi-ai 依赖为 `>=0.85.1 <2.0.0`（pi-ai 在 dsh 0.2.1 里从 0.x 升到了 1.x，在 0.3.0 里是 1.9.0）。宿主兼容门禁（`semver.satisfies(runtimeVersion, range, { includePrerelease: true })`）对**整包**判定：任一 `@deepseek-ai/dsh-*` peer 不在运行版本范围内，该 bundle 会被整体跳过，模型选择器里的 github-copilot 入口随之消失。`npm run verify:gate` 按已知宿主版本复算该门禁。`modelErrors` 与图片预算成员是附加字段，不读取它们的宿主会直接忽略。
 - CLI 输出为中文（欢迎双语 PR）。
 - 请勿在另一进程正在写凭据文件时执行 `dsh-copilot-auth login/logout`：CLI 使用 0600 原子写，但未持有 dsh 的跨进程写锁。
 
@@ -116,9 +116,9 @@ node scripts/verify-vision.mjs   # opencode-go 视觉路由探测（REASONING_EF
 
 ## 兼容性注记
 
-**peer 范围与宿主门禁。** 只要有任何一个名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer 落在范围之外，dsh 就会**整包跳过**；判定用的是 `semver.satisfies(host, range, { includePrerelease: true })`。那个 flag 对**上界**尤其要紧：`0.3.0-rc.1` **小于** `0.3.0`，所以写成 `<0.3.0` 的范围会痛快地放行整条 `0.3.0` 预发布线 —— 一个从未测过的 dsh。因此这里的范围以 **`<0.3.0-0`** 结尾，只有它能真正排除那条线；`npm run verify:gate` 会双向断言（支持的两条线通过、`0.3.0` 那条被拒）。
+**peer 范围与宿主门禁。** 只要有任何一个名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer 落在范围之外，dsh 就会**整包跳过**；判定用的是 `semver.satisfies(host, range, { includePrerelease: true })`。那个 flag 对**上界**尤其要紧：`0.4.0-rc.1` **小于** `0.4.0`，所以写成 `<0.4.0` 的范围会痛快地放行整条 `0.4.0` 预发布线 —— 一个从未测过的 dsh。因此这里 0.3.0 线以 **`<0.4.0-0`** 结尾、旧线以 **`<0.3.0-0`** 结尾，只有它们能真正排除下一条线；`npm run verify:gate` 会双向断言（支持的线通过、`0.3.0` alpha 线与 `0.4.0` 线被拒）。
 
-**范围的下界有一个镜像陷阱。** `includePrerelease: true` 会放行落在范围内的任何预发布宿主；但**不带该 flag** 的普通 `semver.satisfies`（npm 与 pnpm 判定 peer 时用的正是它）只在该版本与某个比较符的 `major.minor.patch` 元组相同时才放行预发布版。而 dsh 至今发布的**每一个版本都是预发布版**，于是在 npm 眼里 `>=0.1.5-rc.1 <0.3.0-0` 等于「与任何版本都不兼容」，而 dsh 门禁却读成「0.1.5-rc.1 及以上全都兼容」。因此 6 个 peer 都追加了 **`|| >=0.2.1-0 <0.3.0-0`**，让两种判定在 0.2.1 这条线上一致。
+**范围的下界有一个镜像陷阱。** `includePrerelease: true` 会放行落在范围内的任何预发布宿主；但**不带该 flag** 的普通 `semver.satisfies`（npm 与 pnpm 判定 peer 时用的正是它）只在该版本与某个比较符的 `major.minor.patch` 元组相同时才放行预发布版。而 dsh 至今发布的**每一个版本都是预发布版**，于是在 npm 眼里 `>=0.1.5-rc.1 <0.3.0-0` 等于「与任何版本都不兼容」，而 dsh 门禁却读成「0.1.5-rc.1 及以上全都兼容」。因此 6 个 peer 都追加了 **`|| >=0.2.1-0 <0.3.0-0`**，0.3.0 线另加 **`|| >=0.3.0-rc.1 <0.4.0-0`**（与 0.3.0 共享元组），让两种判定在 0.2.1 与 0.3.0 两条线上一致。
 
 模型路由始终激活；登录工具需要 `authorization` 服务挂载 + 显式开启。出货版 dsh-base profile 默认不挂该服务——profile patch 已补充挂载。服务缺失绝不能拖垮整个插件树。
 
