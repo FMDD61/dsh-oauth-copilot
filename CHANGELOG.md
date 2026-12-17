@@ -22,15 +22,15 @@ follow-up the 0.3.0 line needs.
   (npm/pnpm peer validation) admits 0.3.0-rc.1 through 0.3.0 and later 0.3.x, and the host gate
   (`includePrerelease: true`) does the same. The unadapted 0.3.0 alpha line (below rc.1) and the
   whole 0.4.0 line are refused; the older lines keep their `<0.3.0-0` bound.
-- **devDependencies track the host line**: `@deepseek-ai/dsh-*` `0.2.2-rc.1` → `0.3.0-rc.3`,
+- **devDependencies track the host line**: `@deepseek-ai/dsh-*` `0.2.2-rc.1` → `0.3.0-rc.4`,
   `@deepseek-ai/cordis` `^4.1.0` → `~4.2.1` (what 0.3.0 ships). `@earendil-works/pi-ai`
-  `>=0.85.1 <2.0.0` already admits the 1.9.0 that 0.3.0-rc.3 installs — no change needed.
+  `>=0.85.1 <2.0.0` already admits the 1.9.0 that 0.3.0-rc.4 installs — no change needed.
 - **`verify:gate`** default host list gained `0.3.0-rc.1`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0`;
   the refused list is now `0.3.0-alpha.1`, `0.4.0-0`, `0.4.0-rc.1`, `0.4.0`, so both the
   lower and the upper bound are asserted.
 
-**Verification for this release** — dsh **0.3.0-rc.3** dependency tree, **Node 24.22.3**
-(`@deepseek-ai/dsh-llm-pi-ai` 0.3.0-rc.3, pi-ai 1.9.0, cordis 4.2.1):
+**Verification for this release** — dsh **0.3.0-rc.3 and 0.3.0-rc.4** dependency trees, **Node
+24.22.3** (`@deepseek-ai/dsh-llm-pi-ai` 0.3.0-rc.4, pi-ai 1.9.0, cordis 4.2.1):
 
 - `npm run typecheck` and `npm run build` pass; the 14 unit/composition/grant-validation tests pass;
   `npm run verify:gate` passes all supported hosts and refuses `0.3.0-alpha.1`, `0.4.0-0`,
@@ -39,9 +39,13 @@ follow-up the 0.3.0 line needs.
   `github-copilot` route registers, the three opt-in login tools register with `enableModelTools`,
   **28** Copilot catalog models resolve, and the grant record round-trips. `scripts/smoke-noauth.mjs`
   confirms the tree boots without the `authorization` service (no tools, route still present).
-- **0.3.0-rc.4** (GitHub release 2026-12-17; npm publish not yet visible at the time of writing)
-  changes only the Bash tool's `description` being optional — no plugin-facing seam — so rc.3 is the
-  exercised artifact for the rc.4 line.
+- Both smokes ran first on the 0.3.0-rc.3 dependency tree and again on **0.3.0-rc.4**
+  (npm-published 2026-12-17) with the same results; rc.4 differs from rc.3 only in the Bash tool's
+  `description` becoming optional — no plugin-facing seam.
+- The package also loads in a real 0.3.0-rc.4 web profile alongside dsh-mcp-switch 0.10.0: a fresh
+  minimal profile's `--dump-config` is exit 0 with clean stderr (the `llm-github-copilot` row is
+  present), the host starts, and its client graph serves all 94 entries. No model request was made,
+  so the route is verified at the seam and composition level, not by a live completion.
 
 ## 0.3.3 — 2026-11-08
 
