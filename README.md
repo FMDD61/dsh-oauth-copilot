@@ -10,7 +10,8 @@ Sign in to GitHub via the device-code flow, store the Copilot grant through the 
 records, and register a **github-copilot** LLM route backed by pi-ai's Copilot model catalog — all on
 official dsh seams, with no third-party OAuth base required.
 
-> **Status: 0.4.0** — built and verified against dsh **0.3.0-rc.3 / 0.3.0-rc.4** / pi-ai **1.9.0**
+> **Status: 0.4.1** — dependency-security patch over 0.4.0 (zod floor raised to `^4.6.6`, GHSA-mrhx-c7xc-m3w5).
+> Built and verified against dsh **0.3.0-rc.3 / 0.3.0-rc.4** / pi-ai **1.9.0**
 > (typecheck/build/tests green, including unit + composition + grant-validation tests and a
 > real-seam smoke on 0.3.0). Peer ranges
 > `>=0.1.5-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0` cover the
