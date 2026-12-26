@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2026-12-26
+
+Security dependency floor: `zod` ^4.4.3 → ^4.6.6 (GHSA-mrhx-c7xc-m3w5 / CVE-2023-54404, <4.6.6:
+Zod can exhaust memory while validating oversized constrained collections). 将最低版本抬到修复版，
+避免沿用旧 lockfile 的 4.4.3/4.6.5；依赖解析升至 4.6.7。tests/typecheck/gate 重跑见提交记录。
+
 ## 0.4.0 — 2026-12-17
 
 dsh **0.3.0-rc.3 / 0.3.0-rc.4** compatibility (the 0.3.0 host line, alpha.1 → rc.4). One source change
