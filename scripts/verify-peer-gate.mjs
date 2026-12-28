@@ -10,10 +10,13 @@
  * github-copilot model entry from dsh entirely.
  *
  * Usage:
- *   node scripts/verify-peer-gate.mjs                # the two known host lines
- *   node scripts/verify-peer-gate.mjs 0.2.0-rc.2 ...  # explicit host versions
+ *   node scripts/verify-peer-gate.mjs                # the known host versions
+ *   node scripts/verify-peer-gate.mjs 0.4.0-rc.1 ...  # explicit host versions
  *
- * Exits 1 when any host version would be blocked.
+ * Every supported host is checked under both semver readings used against these
+ * ranges: the host gate (`includePrerelease: true`) and plain `semver.satisfies`
+ * (what npm and pnpm apply to peer ranges). Exits 1 when any supported host is
+ * blocked, or any refused host passes either reading.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -47,12 +50,17 @@ function isGated(name) {
   return name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')
 }
 
-/** The gate's own check, per peer. */
-function blockedPeers(manifest, runtimeVersion) {
+/** Evaluate one peer range under one semver reading. */
+function satisfies(runtimeVersion, range, mode) {
+  return semver.satisfies(runtimeVersion, range, mode === 'gate' ? { includePrerelease: true } : {})
+}
+
+/** Unmet peers under one semver reading. */
+function blockedPeers(manifest, runtimeVersion, mode) {
   const blocked = {}
   for (const [name, range] of Object.entries(manifest.peerDependencies ?? {})) {
     if (!isGated(name)) continue
-    if (!semver.satisfies(runtimeVersion, range, { includePrerelease: true })) blocked[name] = range
+    if (!satisfies(runtimeVersion, range, mode)) blocked[name] = range
   }
   return blocked
 }
@@ -60,9 +68,13 @@ function blockedPeers(manifest, runtimeVersion) {
 const gated = Object.keys(manifest.peerDependencies ?? {}).filter(isGated)
 const hosts = process.argv.slice(2)
 if (hosts.length === 0) hosts.push(
-  '0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5',
-  '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2',
-  '0.3.0-rc.1', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0',
+  '0.1.5-rc.1', '0.1.6-alpha.2', '0.1.7-rc.2',
+  '0.2.0-rc.1', '0.2.0-rc.2',
+  '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5',
+  '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.2',
+  '0.2.3-alpha.4',
+  '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0',
+  '0.4.0-rc.1', '0.4.0',
 )
 
 console.log(`${manifest.name}@${manifest.version} — ${gated.length} gated peers`)
@@ -72,33 +84,52 @@ for (const host of hosts) {
     console.log(`  dsh ${host.padEnd(14)} SKIP  (not a semantic version)`)
     continue
   }
-  const blocked = blockedPeers(manifest, host)
-  const names = Object.keys(blocked)
-  if (names.length === 0) {
-    console.log(`  dsh ${host.padEnd(14)} PASS  all ${gated.length} gated peers satisfied`)
+  const gateBlocked = blockedPeers(manifest, host, 'gate')
+  const peerBlocked = blockedPeers(manifest, host, 'plain')
+  const problems = []
+  if (Object.keys(gateBlocked).length > 0) {
+    const detail = Object.entries(gateBlocked).map(([name, range]) => `${name}@${range}`).join(', ')
+    problems.push(`gate: ${detail}`)
+  }
+  if (Object.keys(peerBlocked).length > 0) {
+    const detail = Object.entries(peerBlocked).map(([name, range]) => `${name}@${range}`).join(', ')
+    problems.push(`plain peers: ${detail}`)
+  }
+  if (problems.length === 0) {
+    console.log(`  dsh ${host.padEnd(14)} PASS  gate + plain peers: all ${gated.length} gated peers satisfied`)
   } else {
     failed += 1
-    console.log(`  dsh ${host.padEnd(14)} BLOCKED  ${names.map(n => `${n}@${blocked[n]}`).join(', ')}`)
+    console.log(`  dsh ${host.padEnd(14)} BLOCKED  ${problems.join('; ')}`)
   }
 }
 
 /**
- * Host lines the package must **refuse**. An upper bound written as `<0.4.0` looks right and
- * is not: the gate evaluates ranges with `includePrerelease: true`, so `0.4.0-rc.1` is *less
- * than* `0.4.0` and slips through. `<0.4.0-0` is the bound that actually excludes the whole
- * 0.4.0 prerelease line. The lower bound `>=0.3.0-rc.1` likewise excludes the 0.3.0 alpha line
- * (never adapted). This check exists so neither bound can silently regress.
+ * Host lines the package must **refuse**. An upper bound written as `<0.5.0` looks right and
+ * is not: the gate evaluates ranges with `includePrerelease: true`, so `0.5.0-rc.1` is *less
+ * than* `0.5.0` and slips through. `<0.5.0-0` is the bound that actually excludes the whole
+ * 0.5.0 line (including 0.5.0 stable). The lower bound `>=0.4.0-rc.1` excludes the 0.4.0 alpha
+ * line (never adapted), just as `>=0.3.0-rc.1` excludes the 0.3.0 alpha line. This check exists
+ * so neither bound can silently regress under either semver reading.
  */
-const REFUSED = ['0.3.0-alpha.1', '0.4.0-0', '0.4.0-rc.1', '0.4.0']
+const REFUSED = [
+  '0.3.0-alpha.1', '0.4.0-0', '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3',
+  '0.5.0-0', '0.5.0-rc.1', '0.5.0',
+]
 
 let wronglyAccepted = 0
 for (const host of REFUSED) {
-  const blocked = Object.keys(blockedPeers(manifest, host))
-  if (blocked.length === gated.length) {
-    console.log(`  dsh ${host.padEnd(14)} REFUSED  all ${gated.length} gated peers out of range`)
+  const gateBlocked = Object.keys(blockedPeers(manifest, host, 'gate'))
+  const peerBlocked = Object.keys(blockedPeers(manifest, host, 'plain'))
+  const gateRefused = gateBlocked.length === gated.length
+  const peerRefused = peerBlocked.length === gated.length
+  if (gateRefused && peerRefused) {
+    console.log(`  dsh ${host.padEnd(14)} REFUSED  gate + plain peers: all ${gated.length} gated peers out of range`)
   } else {
     wronglyAccepted += 1
-    console.log(`  dsh ${host.padEnd(14)} ACCEPTED  <-- must be refused (${gated.length - blocked.length} peer(s) still satisfied)`)
+    const problems = []
+    if (!gateRefused) problems.push(`gate accepted ${gated.length - gateBlocked.length} peer(s)`)
+    if (!peerRefused) problems.push(`plain peers accepted ${gated.length - peerBlocked.length} peer(s)`)
+    console.log(`  dsh ${host.padEnd(14)} ACCEPTED  <-- must be refused (${problems.join('; ')})`)
   }
 }
 console.log('')

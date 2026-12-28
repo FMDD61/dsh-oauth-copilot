@@ -111,6 +111,16 @@ describe('GitHub Copilot grant validation (V3)', () => {
     expect(read).toBeDefined()
     expect(read?.availableModelIds).toBeUndefined()
   })
+  it('rejects non-string available model identifiers', async () => {
+    const credentials = memoryCredentials()
+    credentials.records.set(GITHUB_COPILOT_RECORD_KEY, {
+      kind: 'grant',
+      payload: { ...grant, availableModelIds: [42] },
+    })
+    const store = credentialStoreFrom({ credentials } as never)
+    await expect(store.read()).resolves.toBeUndefined()
+  })
+
   it('rejects a self-consistent forged enterprise record (proxy-ep + enterpriseUrl both forged)', async () => {
     const credentials = memoryCredentials()
     credentials.records.set(GITHUB_COPILOT_RECORD_KEY, {

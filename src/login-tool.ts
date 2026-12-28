@@ -2,6 +2,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { AuthorizationInteraction, AuthorizationNotice, AuthorizationPrompt } from '@deepseek-ai/dsh-authorization'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { GITHUB_COPILOT_PROVIDER_ID, GITHUB_COPILOT_RECORD_KEY } from './constants.js'
+import { credentialStoreFrom } from './credential-store.js'
+import { sanitizeNotice } from './notices.js'
+import { safeMessage } from './redact.js'
 
 export interface LoginToolOptions {
   /** How long a login tool call waits for the human to finish the device code before cancelling. */
@@ -13,23 +16,11 @@ const LOGIN_METHOD = 'oauth'
 /** Tool names registered by this module in the current process (dedupe across loader double-apply). */
 const registeredTools = new Set<string>()
 
-/**
- * Strip token-like material from provider errors before they reach the model
- * context (V2 of the security review). Same redaction rules as the community
- * dsh-oauth-openai driver.
- */
-function safeMessage(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error))
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu, '[redacted token]')
-    .replace(/((?:access|refresh|id)_token["'=:\s]+)[^&\s,"'}]+/giu, '$1[redacted]')
-    .replace(/(\b(?:code|token|refresh_token|access_token)=)[^&\s]+/giu, '$1[redacted]')
-    .slice(0, 1_000)
-}
-
 function renderNotice(notice: AuthorizationNotice): string {
-  let text = notice.message
-  if (notice.url !== undefined) text += `\n  打开: ${notice.url}`
-  if (notice.code !== undefined) text += `\n  代码: ${notice.code}`
+  const safe = sanitizeNotice(notice)
+  let text = safe.message
+  if (safe.url !== undefined) text += `\n  打开: ${safe.url}`
+  if (safe.code !== undefined) text += `\n  代码: ${safe.code}`
   return text
 }
 
@@ -66,14 +57,23 @@ export function registerLoginTools(ctx: Context, options: LoginToolOptions): (()
       // V1 of the security review: no enterprise host is ever accepted; the
       // device flow stays on github.com. (refresh-token exfiltration bypass is
       // also blocked at the credential-store validation layer.)
-      const current = await ctx.credentials.describeRecord(GITHUB_COPILOT_RECORD_KEY)
-      if (current?.configured === true) {
-        return 'GitHub Copilot 已登录。如需重新登录，请先注销（github_copilot_logout）。'
-      }
-      const inFlight = (await ctx.authorization.list())
-        .some(entry => entry.key === GITHUB_COPILOT_RECORD_KEY && entry.inFlight)
-      if (inFlight) {
-        return '已有一个 GitHub Copilot 登录正在进行，请先在浏览器完成上一步，或稍后重试。'
+      try {
+        const current = await credentialStoreFrom(ctx).read(GITHUB_COPILOT_PROVIDER_ID)
+        if (current !== undefined) {
+          return 'GitHub Copilot 已登录。如需重新登录，请先注销（github_copilot_logout）。'
+        }
+        const described = await ctx.credentials.describeRecord(GITHUB_COPILOT_RECORD_KEY)
+        if (described?.configured === true) {
+          // An invalid record is not a usable sign-in; replace it instead of blocking recovery.
+          await ctx.credentials.deleteRecord(GITHUB_COPILOT_RECORD_KEY)
+        }
+        const inFlight = (await ctx.authorization.list())
+          .some(entry => entry.key === GITHUB_COPILOT_RECORD_KEY && entry.inFlight)
+        if (inFlight) {
+          return '已有一个 GitHub Copilot 登录正在进行，请先在浏览器完成上一步，或稍后重试。'
+        }
+      } catch (error: unknown) {
+        return `GitHub Copilot 登录失败：${safeMessage(error)}`
       }
       const notices: string[] = []
       const interaction: AuthorizationInteraction = {
@@ -85,26 +85,47 @@ export function registerLoginTools(ctx: Context, options: LoginToolOptions): (()
         },
       }
       let outcome: { status: 'authorized' | 'cancelled' } | 'timeout'
+      let timer: ReturnType<typeof setTimeout> | undefined
       try {
         const beginPromise = ctx.authorization.begin({
           key: GITHUB_COPILOT_RECORD_KEY,
           method: LOGIN_METHOD,
           interaction,
         })
-        let timer: ReturnType<typeof setTimeout> | undefined
-        const timeoutPromise = new Promise<'timeout'>(resolve => {
+        const timeoutPromise = new Promise<'timeout'>((resolve) => {
           timer = setTimeout(() => resolve('timeout'), options.loginWindowMs)
         })
         outcome = await Promise.race([beginPromise, timeoutPromise])
-        if (timer !== undefined) clearTimeout(timer)
+        if (timer !== undefined) {
+          clearTimeout(timer)
+          timer = undefined
+        }
         if (outcome === 'timeout') {
-          // V5: give an authorization that completed exactly at the window edge
-          // a moment to settle before cancelling.
-          const settled = await Promise.race([
-            beginPromise.then(() => true).catch(() => true),
-            new Promise<false>(resolve => setTimeout(() => resolve(false), 500)),
+          // Give an authorization that completed at the window edge a moment to settle.
+          const grace = await Promise.race([
+            beginPromise.then(
+              value => ({ settled: true as const, value }),
+              (error: unknown) => ({ settled: true as const, error }),
+            ),
+            new Promise<{ settled: false }>(resolve => setTimeout(() => resolve({ settled: false }), 500)),
           ])
-          if (!settled) await ctx.authorization.cancel(GITHUB_COPILOT_RECORD_KEY)
+          if (grace.settled) {
+            if ('error' in grace) throw grace.error
+            outcome = grace.value
+          } else {
+            await ctx.authorization.cancel(GITHUB_COPILOT_RECORD_KEY)
+            // A flow can return cancelled while a commit already in progress lands shortly after.
+            const afterCancel = await Promise.race([
+              beginPromise.then(
+                value => ({ settled: true as const, value }),
+                () => ({ settled: true as const, cancelled: true as const }),
+              ),
+              new Promise<{ settled: false }>(resolve => setTimeout(() => resolve({ settled: false }), 200)),
+            ])
+            outcome = afterCancel.settled && 'value' in afterCancel && afterCancel.value.status === 'authorized'
+              ? afterCancel.value
+              : 'timeout'
+          }
         }
       } catch (error: unknown) {
         // V2: never surface raw provider errors (may embed tokens or
@@ -113,6 +134,8 @@ export function registerLoginTools(ctx: Context, options: LoginToolOptions): (()
         const head = notices.length > 0 ? notices[0] : '已发起 GitHub Copilot 登录。'
         const rest = notices.slice(1).map((n, i) => (i === 0 ? `- ${n}` : n))
         return [head, ...rest, '', `GitHub Copilot 登录失败：${message}`].join('\n')
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
       }
       if (outcome === 'timeout') {
         const head = notices.length > 0 ? notices[0] : '已发起 GitHub Copilot 登录。'
@@ -143,24 +166,32 @@ export function registerLoginTools(ctx: Context, options: LoginToolOptions): (()
       render: (_args: unknown, value: string) => [{ type: 'text' as const, text: value }],
     },
     async execute() {
-      const record = await ctx.credentials.readRecord(GITHUB_COPILOT_RECORD_KEY)
-      if (record === undefined || record.kind !== 'grant') {
-        return `GitHub Copilot 未登录（provider: ${GITHUB_COPILOT_PROVIDER_ID}）。使用 github_copilot_login 登录。`
+      try {
+        const current = await credentialStoreFrom(ctx).read(GITHUB_COPILOT_PROVIDER_ID)
+        if (current === undefined) {
+          const described = await ctx.credentials.describeRecord(GITHUB_COPILOT_RECORD_KEY)
+          if (described?.configured === true) {
+            return 'GitHub Copilot 的本地授权记录无效，已忽略。请先执行 github_copilot_logout，再重新登录。'
+          }
+          return `GitHub Copilot 未登录（provider: ${GITHUB_COPILOT_PROVIDER_ID}）。使用 github_copilot_login 登录。`
+        }
+        const expires = current.type === 'oauth' && typeof current.expires === 'number' ? current.expires : undefined
+        const available = (current as { availableModelIds?: unknown }).availableModelIds
+        const models = Array.isArray(available)
+          ? available.filter((id): id is string => typeof id === 'string')
+          : []
+        const expiryText = expires === undefined || expires <= 0
+          ? '未知'
+          : new Date(expires).toLocaleString()
+        return [
+          'GitHub Copilot 已登录（OAuth grant）。',
+          `  Token 过期时间: ${expiryText}`,
+          `  已确认可用模型: ${models.length > 0 ? models.join(', ') : '（等待模型清单）'}`,
+          '登录失效时请求会自动刷新；若刷新失败，请用 github_copilot_logout 后重新登录。',
+        ].join('\n')
+      } catch (error: unknown) {
+        return `GitHub Copilot 状态查询失败：${safeMessage(error)}`
       }
-      const payload = record.payload as Record<string, unknown>
-      const expires = typeof payload.expires === 'number' ? payload.expires : undefined
-      const models = Array.isArray(payload.availableModelIds)
-        ? (payload.availableModelIds as unknown[]).filter((id): id is string => typeof id === 'string')
-        : []
-      const expiryText = expires === undefined || expires <= 0
-        ? '未知'
-        : new Date(expires).toLocaleString()
-      return [
-        'GitHub Copilot 已登录（OAuth grant）。',
-        `  Token 过期时间: ${expiryText}`,
-        `  已确认可用模型: ${models.length > 0 ? models.join(', ') : '（等待模型清单）'}`,
-        '登录失效时请求会自动刷新；若刷新失败，请用 github_copilot_logout 后重新登录。',
-      ].join('\n')
     },
   })
   disposers.push(ctx.tools.register(status))
@@ -174,8 +205,19 @@ export function registerLoginTools(ctx: Context, options: LoginToolOptions): (()
       render: (_args: unknown, value: string) => [{ type: 'text' as const, text: value }],
     },
     async execute() {
-      await ctx.credentials.deleteRecord(GITHUB_COPILOT_RECORD_KEY)
-      return 'GitHub Copilot 已在本机登出（本地授权已移除）。如需彻底撤销，请访问 GitHub Settings → Applications。'
+      try {
+        let active = false
+        try {
+          active = (await ctx.authorization.list())
+            .some(entry => entry.key === GITHUB_COPILOT_RECORD_KEY && entry.inFlight)
+        } catch { /* best effort */ }
+        try { ctx.authorization.cancel(GITHUB_COPILOT_RECORD_KEY) } catch { /* best effort */ }
+        if (active) await new Promise(resolve => setTimeout(resolve, 500))
+        await ctx.credentials.deleteRecord(GITHUB_COPILOT_RECORD_KEY)
+        return 'GitHub Copilot 已在本机登出（本地授权已移除）。如需彻底撤销，请访问 GitHub Settings → Applications。'
+      } catch (error: unknown) {
+        return `GitHub Copilot 登出失败：${safeMessage(error)}`
+      }
     },
   })
   disposers.push(ctx.tools.register(logout))

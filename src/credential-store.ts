@@ -17,7 +17,10 @@ function validatePiCredential(value: unknown): value is Credential {
   if (typeof cred.access !== 'string' || cred.access.length === 0) return false
   if (typeof cred.refresh !== 'string' || cred.refresh.length === 0) return false
   if (typeof cred.expires !== 'number') return false
-  if (cred.availableModelIds !== undefined && !Array.isArray(cred.availableModelIds)) return false
+  if (cred.availableModelIds !== undefined
+    && (!Array.isArray(cred.availableModelIds) || !cred.availableModelIds.every(id => typeof id === 'string'))) return false
+  if (cred.availableClassifierModelIds !== undefined
+    && (!Array.isArray(cred.availableClassifierModelIds) || !cred.availableClassifierModelIds.every(id => typeof id === 'string'))) return false
   // enterpriseUrl MUST be absent (or empty): even with an official proxy-ep,
   // pi-ai derives the REFRESH endpoint from credential.enterpriseUrl
   // (github-copilot.js refreshGitHubCopilotAccessToken ->
